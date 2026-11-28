@@ -87,9 +87,11 @@ function parseAndLogRoute(state: NavigationState, authenticated: boolean) {
     const currentPath = getPathFromState(state);
 
     const focusedRoute = findFocusedRoute(state);
+    const lastRoute = state.routes.at(-1);
+    const isTestToolsOpen = lastRoute?.name === NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR;
 
-    // Signed-out screens are never restored, and saving one would overwrite the page a forced re-auth returns to.
-    if (authenticated && focusedRoute && !CONST.EXCLUDE_FROM_LAST_VISITED_PATH.includes(focusedRoute?.name)) {
+    // Keep the underlying page while Test Tools is open so forced reauthentication can return to it.
+    if (authenticated && focusedRoute && !isTestToolsOpen && !CONST.EXCLUDE_FROM_LAST_VISITED_PATH.includes(focusedRoute.name)) {
         updateLastVisitedPath(currentPath);
         if (currentPath.startsWith(`/${ROUTES.ONBOARDING_ROOT.route}`)) {
             updateOnboardingLastVisitedPath(currentPath);
@@ -105,7 +107,6 @@ function parseAndLogRoute(state: NavigationState, authenticated: boolean) {
 
     Navigation.setIsNavigationReady();
 
-    const lastRoute = state.routes.at(-1);
     const activeTabName = getActiveTabName(lastRoute);
 
     // Skip saving when the focused route is the navigator itself (no nested screen yet), e.g. during

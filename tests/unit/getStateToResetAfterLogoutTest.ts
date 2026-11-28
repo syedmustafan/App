@@ -44,6 +44,17 @@ describe('getStateToResetAfterLogout', () => {
         expect(result).toEqual({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
     });
 
+    it('mounts SignInPage when a session expires with Test Tools open', () => {
+        // Given Test Tools above the authenticated tab navigator
+        const state = buildRootState([{name: NAVIGATORS.TAB_NAVIGATOR}, {name: NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR}]);
+
+        // When the app resets navigation after logout
+        const result = getStateToResetAfterLogout(state);
+
+        // Then the public tab navigator mounts the sign-in screen
+        expect(result).toEqual({index: 0, routes: [{name: NAVIGATORS.TAB_NAVIGATOR}]});
+    });
+
     it('PRESERVES params and does NOT redirect to TAB_NAVIGATOR for a non-security-link login/logout route (TransitionBetweenApps — a29d2e24c6a)', () => {
         const transitionParams = {shortLivedAuthToken: 'tok', exitTo: 'settings'};
         const result = getStateToResetAfterLogout(buildRootState([{name: SCREENS.TRANSITION_BETWEEN_APPS, params: transitionParams}]));

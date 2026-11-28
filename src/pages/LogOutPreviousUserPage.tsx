@@ -26,7 +26,7 @@ import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import {StackActions} from '@react-navigation/native';
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import NotFoundPage from './ErrorPage/NotFoundPage';
 
@@ -44,7 +44,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
     const isAccountLoading = account?.isLoading;
-    const {authTokenType, shortLivedAuthToken = '', shortLivedToken = '', exitTo} = route?.params ?? {};
+    const {authTokenType, shortLivedAuthToken = '', shortLivedToken = '', isSAML = false, exitTo} = route?.params ?? {};
     const {translate, formatPhoneNumber} = useLocalize();
     const {showConfirmModal, closeModalByID} = useConfirmModal();
 
@@ -52,9 +52,12 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     // HybridApp doesn't update its launch URL for later links, so we skip this check there. The old mobile app names the token shortLivedToken.
     const linkToken = shortLivedAuthToken || shortLivedToken;
     const isInitialURLForRoute = !!initialURL && (CONFIG.IS_HYBRID_APP || (!!linkToken && initialURL.includes(linkToken)));
+    // A token recorded before mount lets the public transition page finish restoring the previous route.
+    const [lastShortAuthTokenAtMount] = useState(getLastShortAuthToken);
+    const isCompletingPublicSAMLSignIn = isSAML && !!linkToken && linkToken === lastShortAuthTokenAtMount;
 
     useEffect(() => {
-        if (!initialURL || !isInitialURLForRoute) {
+        if (!initialURL || !isInitialURLForRoute || isCompletingPublicSAMLSignIn) {
             return;
         }
 
@@ -212,7 +215,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     }, [initialURL]);
 
     useEffect(() => {
-        if (!isInitialURLForRoute) {
+        if (!isInitialURLForRoute || isCompletingPublicSAMLSignIn) {
             return;
         }
 

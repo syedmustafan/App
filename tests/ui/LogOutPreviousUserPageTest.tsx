@@ -8,6 +8,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {AuthScreensParamList} from '@libs/Navigation/types';
+import {setLastShortAuthToken} from '@libs/Network/NetworkStore';
 
 import Navigation from '@navigation/Navigation';
 
@@ -138,6 +139,7 @@ describe('LogOutPreviousUserPage', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        setLastShortAuthToken(null);
         jest.mocked(isAnonymousUser).mockReturnValue(false);
         jest.mocked(signInWithShortLivedAuthToken).mockResolvedValue(undefined);
         mockInitialURL = SUPPORT_TRANSITION_URL;
@@ -178,6 +180,50 @@ describe('LogOutPreviousUserPage', () => {
         // Then the page goes Home and leaves the workspace route to the workspace setup
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.HOME);
         expect(Navigation.navigate).not.toHaveBeenCalledWith(ROUTES.WORKSPACE_NEW);
+    });
+
+    it('lets the public SAML callback finish after the transition screen remounts', async () => {
+        // Given the public screen already exchanged the token and started restoring the previous route
+        mockInitialURL = `${SAME_ACCOUNT_TRANSITION_URL}&isSAML=true`;
+        setLastShortAuthToken('token');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: OUTGOING_EMAIL, accountID: OUTGOING_ACCOUNT_ID, authToken: OUTGOING_AUTH_TOKEN});
+        });
+
+        // When switching to AuthScreens remounts the same transition link
+        renderPage({shortLivedAuthToken: 'token', email: OUTGOING_EMAIL, exitTo: ROUTES.HOME, isSAML: true, shouldForceLogin: ''});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the in-progress callback owns the token exchange and return navigation
+        expect(signInWithShortLivedAuthToken).not.toHaveBeenCalled();
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('finishes navigation when the signed-in transition page exchanges a SAML token itself', async () => {
+        // Given a same-account SAML link arrives while the signed-in account is loading
+        mockInitialURL = `${SAME_ACCOUNT_TRANSITION_URL}&isSAML=true`;
+        jest.mocked(signInWithShortLivedAuthToken).mockImplementationOnce((token) => {
+            setLastShortAuthToken(token);
+            return Promise.resolve(undefined);
+        });
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: OUTGOING_EMAIL, accountID: OUTGOING_ACCOUNT_ID, authToken: OUTGOING_AUTH_TOKEN});
+            await Onyx.set(ONYXKEYS.ACCOUNT, {isLoading: true});
+        });
+        renderPage({shortLivedAuthToken: 'token', email: OUTGOING_EMAIL, exitTo: ROUTES.HOME, isSAML: true, shouldForceLogin: ''});
+        await waitForBatchedUpdatesWithAct();
+        expect(signInWithShortLivedAuthToken).toHaveBeenCalledTimes(1);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+
+        // When that token exchange finishes loading the account
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isLoading: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the signed-in transition page finishes its own navigation
+        expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.HOME);
     });
 
     it('keeps the transition route on top when signing out for a link into another account', async () => {

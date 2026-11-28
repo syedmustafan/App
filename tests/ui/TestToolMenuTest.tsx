@@ -7,6 +7,9 @@ import type {revokeMultifactorAuthenticationCredentials} from '@libs/actions/Mul
 import type * as MultifactorAuthenticationSharedValues from '@libs/MultifactorAuthentication/shared/VALUES';
 import MULTIFACTOR_AUTHENTICATION_VALUES from '@libs/MultifactorAuthentication/VALUES';
 
+import {invalidateAuthToken} from '@userActions/Session';
+import {openTroubleshootSettingsPage} from '@userActions/User';
+
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
@@ -140,6 +143,7 @@ jest.mock('@userActions/Session', () => ({
 }));
 
 jest.mock('@userActions/User', () => ({
+    openTroubleshootSettingsPage: jest.fn(),
     setIsDebugModeEnabled: jest.fn(),
     setActiveServer: jest.fn(),
 }));
@@ -205,6 +209,20 @@ function setBiometricStatus(overrides: Partial<typeof mockBiometricStatus>) {
         ...overrides,
     };
 }
+
+it('requests the Troubleshoot settings once after invalidating the token from Test Tools', () => {
+    // Given the Test Tools controls are available on the signed-in screen
+    render(<TestToolMenu serverPageRoute={ROUTES.SETTINGS_TROUBLESHOOT_SERVER} />);
+
+    // When the tester presses Invalidate
+    fireEvent.press(screen.getByText('initialSettingsPage.troubleshoot.invalidate'));
+
+    // Then the request runs with the invalidated token
+    expect(invalidateAuthToken).toHaveBeenCalledTimes(1);
+    expect(openTroubleshootSettingsPage).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(openTroubleshootSettingsPage).mock.invocationCallOrder.at(0)).toBeGreaterThan(jest.mocked(invalidateAuthToken).mock.invocationCallOrder.at(0) ?? 0);
+    jest.clearAllMocks();
+});
 
 describe('TestToolMenu biometrics', () => {
     afterEach(() => {
