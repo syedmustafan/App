@@ -1,3 +1,4 @@
+import type NavigationMock from '@libs/Navigation/__mocks__/Navigation';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import {navigateToLinkedReportAction} from '@libs/ReportUtils';
 
@@ -14,7 +15,7 @@ import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
-    ...jest.requireActual<typeof import('@libs/Navigation/__mocks__/Navigation')>('@libs/Navigation/__mocks__/Navigation'),
+    ...jest.requireActual<{default: typeof NavigationMock}>('@libs/Navigation/__mocks__/Navigation'),
     __esModule: true,
     navigationRef: {current: null},
 }));
@@ -36,18 +37,20 @@ const comment = createMock<ReportAction>({
     childReportID: '103',
 });
 const transactionID = '401';
+const expenseMessage = {
+    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+    html: 'USD 1.07 expense',
+    text: 'USD 1.07 expense',
+    IOUReportID: expenseReport.reportID,
+    IOUTransactionID: transactionID,
+    amount: 107,
+    currency: 'USD',
+};
 const expenseAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({
     reportActionID: '301',
     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
     childReportID: thread.reportID,
-    message: [{type: 'COMMENT', html: 'USD 1.07 expense', text: 'USD 1.07 expense'}],
-    originalMessage: {
-        type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
-        IOUReportID: expenseReport.reportID,
-        IOUTransactionID: transactionID,
-        amount: 107,
-        currency: 'USD',
-    },
+    message: expenseMessage,
 });
 const modalKey = 'report-modal';
 const spendBackTo = `search?q=${encodeURIComponent('type:expense')}&searchKey=expenses`;
@@ -159,7 +162,7 @@ describe('navigateToLinkedReportAction from Spend', () => {
             ...expenseAction,
             reportActionID: '300',
             childReportID: '104',
-            originalMessage: {...expenseAction.originalMessage, type: CONST.IOU.REPORT_ACTION_TYPE.APPROVE},
+            message: {...expenseMessage, type: CONST.IOU.REPORT_ACTION_TYPE.APPROVE},
         };
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, {[approvalAction.reportActionID]: approvalAction});
         await waitForBatchedUpdates();

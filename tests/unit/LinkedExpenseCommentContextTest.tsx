@@ -9,7 +9,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction} from '@src/types/onyx';
 
 import React from 'react';
-import {Text} from 'react-native';
+import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -25,7 +25,7 @@ const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}` as 
 const threadActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}` as const;
 
 function Owner() {
-    return <Text>{useLinkedExpenseCommentOwner() ?? 'route report'}</Text>;
+    return <View testID={useLinkedExpenseCommentOwner() ?? 'route-report'} />;
 }
 
 function renderLinkedExpense(commentID: string) {
@@ -57,28 +57,28 @@ describe('linked comments displayed inline in Spend', () => {
     it('uses the thread for the clicked comment and keeps that owner through removal', async () => {
         // Given a linked action belongs to the inline transaction thread of the expense.
         const view = render(renderLinkedExpense(COMMENT_ID));
-        expect(await screen.findByText(THREAD_REPORT_ID)).toBeOnTheScreen();
+        expect(await screen.findByTestId(THREAD_REPORT_ID)).toBeOnTheScreen();
 
         // When the action is removed while the route still targets it.
         await act(async () => Onyx.merge(threadActionsKey, {[COMMENT_ID]: null}));
 
         // Then the guard can evaluate removal against the same owner until the target changes.
-        expect(screen.getByText(THREAD_REPORT_ID)).toBeOnTheScreen();
+        expect(screen.getByTestId(THREAD_REPORT_ID)).toBeOnTheScreen();
         view.rerender(renderLinkedExpense('unrelated-action'));
-        expect(await screen.findByText('route report')).toBeOnTheScreen();
+        expect(await screen.findByTestId('route-report')).toBeOnTheScreen();
     });
 
     it('waits for thread membership before identifying the action owner', async () => {
         // Given the one-expense report has loaded but the linked action has not been delivered.
         const delayedCommentID = '302';
         render(renderLinkedExpense(delayedCommentID));
-        expect(screen.getByText('route report')).toBeOnTheScreen();
+        expect(screen.getByTestId('route-report')).toBeOnTheScreen();
 
         // When the inline thread receives the action.
         const delayedComment = createMock<ReportAction>({reportActionID: delayedCommentID, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
         await act(async () => Onyx.merge(threadActionsKey, {[delayedCommentID]: delayedComment}));
 
         // Then consumers can resolve the target against the thread once its ownership is known.
-        expect(await screen.findByText(THREAD_REPORT_ID)).toBeOnTheScreen();
+        expect(await screen.findByTestId(THREAD_REPORT_ID)).toBeOnTheScreen();
     });
 });
