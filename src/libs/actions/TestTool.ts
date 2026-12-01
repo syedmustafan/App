@@ -8,6 +8,7 @@ import type {Route} from '@src/ROUTES';
 
 import throttle from 'lodash/throttle';
 
+import {saveCurrentPathForRestore} from './App';
 import {close} from './Modal';
 
 /** Only the screen the URL built carries a backTo, so take it from the first one that has it. */
@@ -41,7 +42,11 @@ const throttledToggle = throttle(
         const isAuthenticated = navigationRef.current?.getRootState()?.routes.some((route) => route.name === NAVIGATORS.TAB_NAVIGATOR);
         const backToRoute = isAuthenticated ? Navigation.getActiveRoute() : ROUTES.ROOT;
         const openTestToolsModal = () => {
-            setTimeout(() => Navigation.navigate(ROUTES.TEST_TOOLS_MODAL.getRoute(backToRoute)), CONST.MODAL.ANIMATION_TIMING.DEFAULT_IN);
+            setTimeout(() => {
+                // A deep link can open a page before the navigation state handler has saved its URL.
+                saveCurrentPathForRestore();
+                Navigation.navigate(ROUTES.TEST_TOOLS_MODAL.getRoute(backToRoute));
+            }, CONST.MODAL.ANIMATION_TIMING.DEFAULT_IN);
         };
         // Dismiss any current modal before showing test tools modal
         // We need to handle test drive modal differently using Navigation.goBack() to properly clean up its navigation state

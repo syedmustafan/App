@@ -1,9 +1,12 @@
-import {saveCurrentPathBeforeBackground} from '@libs/actions/App';
+import {saveCurrentPathForRestore} from '@libs/actions/App';
+import toggleTestToolsModal from '@libs/actions/TestTool';
 import getAdaptedStateFromPath from '@libs/Navigation/helpers/getAdaptedStateFromPath';
-import {navigationRef} from '@libs/Navigation/Navigation';
+import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type {NavigationState} from '@react-navigation/native';
@@ -13,12 +16,14 @@ import Onyx from 'react-native-onyx';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+const FILTERED_REPORTS_PATH = `/${ROUTES.SEARCH_ROOT.getRoute({query: 'type:expense-report status:outstanding', searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS})}`;
+
 function mockRootState(state: NavigationState) {
     jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
     jest.spyOn(navigationRef, 'getRootState').mockReturnValue(state);
 }
 
-describe('saveCurrentPathBeforeBackground', () => {
+describe('saveCurrentPathForRestore', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -38,7 +43,7 @@ describe('saveCurrentPathBeforeBackground', () => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         mockRootState(getAdaptedStateFromPath('/inbox' as Route) as unknown as NavigationState);
 
-        saveCurrentPathBeforeBackground();
+        saveCurrentPathForRestore();
         await waitForBatchedUpdates();
 
         expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe('/search?q=status:outstanding');
@@ -54,7 +59,7 @@ describe('saveCurrentPathBeforeBackground', () => {
             type: 'stack',
         });
 
-        saveCurrentPathBeforeBackground();
+        saveCurrentPathForRestore();
         await waitForBatchedUpdates();
 
         expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe('/search?q=status:outstanding');
@@ -65,9 +70,47 @@ describe('saveCurrentPathBeforeBackground', () => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
         mockRootState(getAdaptedStateFromPath('/settings/profile' as Route) as unknown as NavigationState);
 
-        saveCurrentPathBeforeBackground();
+        saveCurrentPathForRestore();
         await waitForBatchedUpdates();
 
         expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe('/settings/profile');
+    });
+
+    it.each([ROUTES.TEST_TOOLS_MODAL, ROUTES.TEST_TOOLS_SERVER])('keeps the filtered Reports URL when $route is in the foreground', async (route) => {
+        // Given Test Tools is open over a filtered Reports view
+        await Onyx.set(ONYXKEYS.LAST_VISITED_PATH, FILTERED_REPORTS_PATH);
+        // The navigator only needs the routes in the adapted state.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        mockRootState(getAdaptedStateFromPath(route.getRoute(FILTERED_REPORTS_PATH)) as unknown as NavigationState);
+
+        // When the browser backgrounds before reauthentication finishes
+        saveCurrentPathForRestore();
+        await waitForBatchedUpdates();
+
+        // Then the shortcut modal cannot overwrite the return destination
+        expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe(FILTERED_REPORTS_PATH);
+    });
+
+    it('captures the exact Reports URL before Test Tools opens over a cold deep link', async () => {
+        // Given the browser opened a filtered Reports URL without a navigation state change
+        await Onyx.set(ONYXKEYS.LAST_VISITED_PATH, '/home');
+        // The navigator only needs the routes in the adapted state.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        mockRootState(getAdaptedStateFromPath(FILTERED_REPORTS_PATH) as unknown as NavigationState);
+        jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+        // When the tester opens Test Tools using the shortcut
+        jest.useFakeTimers();
+        try {
+            toggleTestToolsModal();
+            jest.runOnlyPendingTimers();
+        } finally {
+            jest.useRealTimers();
+        }
+        await waitForBatchedUpdates();
+
+        // Then the real URL and query are available for forced SAML sign-on
+        expect(Navigation.navigate).toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBe(FILTERED_REPORTS_PATH);
     });
 });

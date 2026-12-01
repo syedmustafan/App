@@ -231,9 +231,9 @@ function setSidebarLoaded() {
 }
 
 /**
- * Saves the current navigation path to lastVisitedPath before app goes to background
+ * Saves the current page so it can be restored after a relaunch or reauthentication.
  */
-function saveCurrentPathBeforeBackground() {
+function saveCurrentPathForRestore() {
     try {
         // Signed out there is only the sign-in page to save, and on Android the SAML browser backgrounds the app.
         if (!navigationRef.isReady() || !currentSessionData.authToken) {
@@ -255,11 +255,11 @@ function saveCurrentPathBeforeBackground() {
         const currentPath = getPathFromState(currentState);
 
         if (currentPath) {
-            Log.info('Saving current path before background', false, {currentPath: sanitizeUrlForLogging(currentPath)});
+            Log.info('Saving current path for restore', false, {currentPath: sanitizeUrlForLogging(currentPath)});
             updateLastVisitedPath(currentPath);
         }
     } catch (error) {
-        Log.warn('Failed to save current path before background', {error});
+        Log.warn('Failed to save current path for restore', {error});
     }
 }
 
@@ -276,7 +276,7 @@ AppState.addEventListener('change', (nextAppState) => {
         Log.info('App going to background', false, {previousState: appState, nextState: nextAppState});
         Log.info('Flushing logs as app is going inactive', true, {}, true);
         logReceiptQueueSnapshot('background');
-        saveCurrentPathBeforeBackground();
+        saveCurrentPathForRestore();
     }
 
     if (nextAppState === 'active' && appState?.match(/inactive|background/)) {
@@ -715,7 +715,7 @@ function clearEnableGlobalReimbursementsModal() {
 export {
     setLocale,
     setSidebarLoaded,
-    saveCurrentPathBeforeBackground,
+    saveCurrentPathForRestore,
     openApp,
     reconnectApp,
     loadPostDataForOpenOrReconnect,

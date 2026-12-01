@@ -2,6 +2,7 @@ import addTrailingForwardSlash from '@libs/UrlUtils';
 
 import variables from '@styles/variables';
 
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
@@ -78,6 +79,8 @@ const CONST_RUNTIME: ConstRuntime = {
         SCREENS.WORKSPACE.MEMBERS_CHANGE_WORK_ARRANGEMENT,
         SCREENS.WORKSPACE.MEMBERS_ROLE,
         SCREENS.PRE_MOUNT_BUFFER,
+        NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR,
+        ...Object.values(SCREENS.TEST_TOOLS_MODAL),
         ...Object.values(SCREENS.MULTIFACTOR_AUTHENTICATION),
     ],
 };
