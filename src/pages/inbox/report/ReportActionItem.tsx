@@ -37,7 +37,6 @@ import {canUseTouchScreen, hasHoverSupport} from '@libs/DeviceCapabilities';
 import type {OnyxDataWithErrors} from '@libs/ErrorUtils';
 import {getLatestErrorMessageField, isReceiptError} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {isReportMessageAttachment} from '@libs/isReportMessageAttachment';
 import {shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
@@ -46,7 +45,6 @@ import {
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
     getPaymentMessageWithExpectedDate,
-    getReportActionMessage,
     getReportActionText,
     getWhisperedTo,
     isActionOfType,
@@ -55,7 +53,6 @@ import {
     getVisibleReportActionErrors,
     isMessageDeleted,
     isMoneyRequestAction,
-    isPendingRemove,
     isTripPreview,
     isWhisperActionTargetedToOthers,
     shouldHidePayAction,
@@ -73,7 +70,6 @@ import SelectionScraper from '@libs/SelectionScraper';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
 
 import {ReactionListContext} from '@pages/inbox/ReactionListContext';
-import AttachmentModalContext from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 
 import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionErrors';
 import type {ReportHierarchyInfo} from '@userActions/ClearReportActionErrors';
@@ -259,9 +255,7 @@ function ReportActionItem({
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
     const [isPaymentMethodPopoverActive, setIsPaymentMethodPopoverActive] = useReportActionItemState<boolean | undefined>(undefined);
-    const [isHidden, setIsHidden] = useReportActionItemState(false);
     const {isActiveReportAction: isActiveReactionListReportAction, hideReactionList} = useContext(ReactionListContext);
-    const {updateHiddenAttachments} = useContext(AttachmentModalContext);
     const popoverAnchorRef = useRef<ComponentRef<typeof View>>(null);
 
     useExpandedSystemMessageFocus(action.reportActionID, popoverAnchorRef, onExpandedSystemMessageReady);
@@ -285,16 +279,6 @@ function ReportActionItem({
     // Only send money rows need the chat's actions. A comment on an expense report updates the report preview in that chat,
     // so subscribing on every row would re-render the whole list on each send.
     const [sendMoneyChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isSendingMoney ? report?.chatReportID : undefined)}`);
-
-    const updateHiddenState = (isHiddenValue: boolean) => {
-        setIsHidden(isHiddenValue);
-        const message = Array.isArray(action.message) ? action.message?.at(-1) : action.message;
-        const isAttachment = (message?.html ?? '').search(CONST.REGEX.ATTACHMENT.ATTACHMENT_REGEX) !== -1 || isReportMessageAttachment(message);
-        if (!isAttachment) {
-            return;
-        }
-        updateHiddenAttachments(action.reportActionID, isHiddenValue);
-    };
 
     const isOnSearch = useIsOnSearch();
 
@@ -384,27 +368,6 @@ function ReportActionItem({
 
         hideEmojiPicker(true);
     }, [isDeletedParentAction, action.reportActionID]);
-
-    // Hide the message if it is being moderated for a higher offense, or is hidden by a moderator
-    // Removed messages should not be shown anyway and should not need this flow
-    const latestDecision = getReportActionMessage(action)?.moderationDecision?.decision ?? '';
-    useEffect(() => {
-        if (action.actionName !== CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT) {
-            return;
-        }
-
-        // Hide reveal message button and show the message if latestDecision is changed to empty
-        if (!latestDecision) {
-            setIsHidden(false);
-            return;
-        }
-
-        if (![CONST.MODERATION.MODERATOR_DECISION_APPROVED, CONST.MODERATION.MODERATOR_DECISION_PENDING].some((item) => item === latestDecision) && !isPendingRemove(action)) {
-            setIsHidden(true);
-            return;
-        }
-        setIsHidden(false);
-    }, [latestDecision, action, setIsHidden]);
 
     const toggleContextMenuFromActiveReportAction = () => {
         setIsContextMenuActive(isActiveReportAction(action.reportActionID));
@@ -680,8 +643,6 @@ function ReportActionItem({
                                                                 draftMessage={draftMessage}
                                                                 isWhisper={isWhisper}
                                                                 hovered={isHoveredOrActive}
-                                                                isHidden={isHidden}
-                                                                updateHiddenState={updateHiddenState}
                                                                 isClosedExpenseReportWithNoExpenses={isClosedExpenseReportWithNoExpenses}
                                                                 isTrackIntentUser={isTrackIntentUser}
                                                                 paymentExpectedDate={paymentExpectedDate}

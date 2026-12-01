@@ -7,26 +7,21 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isReportMessageAttachment} from '@libs/isReportMessageAttachment';
 import {parseFollowupsFromHtml} from '@libs/ReportActionFollowupUtils';
-import {
-    getModerationFlagState,
-    getReportActionMessage,
-    isActionableAddPaymentCard,
-    isActionableTrackExpense,
-    isConciergeCategoryOptions,
-    isConciergeDescriptionOptions,
-} from '@libs/ReportActionsUtils';
+import {getReportActionMessage, isActionableAddPaymentCard, isActionableTrackExpense, isConciergeCategoryOptions, isConciergeDescriptionOptions} from '@libs/ReportActionsUtils';
 
 import ReportActionItemMessage from '@pages/inbox/report/ReportActionItemMessage';
 import ReportActionItemMessageEdit from '@pages/inbox/report/ReportActionItemMessageEdit';
 import useShouldEditInComposer from '@pages/inbox/report/useShouldEditInComposer';
+import AttachmentModalContext from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import {hasPendingFollowupListSkeletonSelector} from '@selectors/AgentZeroChat';
-import React from 'react';
+import React, {useContext, useState} from 'react';
 import {View} from 'react-native';
 
 import ChatActionableButtons from './ChatActionableButtons';
@@ -39,8 +34,7 @@ type ChatMessageContentProps = {
     originalReportID?: string;
     displayAsGroup: boolean;
     draftMessage: string | undefined;
-    isHidden: boolean;
-    updateHiddenState: (isHiddenValue: boolean) => void;
+    hasBeenFlagged: boolean;
     isOnSearch: boolean;
     isLatestConciergeFeedbackAction: boolean;
 };
@@ -52,8 +46,7 @@ function ChatMessageContent({
     originalReportID,
     displayAsGroup,
     draftMessage,
-    isHidden,
-    updateHiddenState,
+    hasBeenFlagged,
     isOnSearch,
     isLatestConciergeFeedbackAction,
 }: ChatMessageContentProps) {
@@ -66,7 +59,18 @@ function ChatMessageContent({
     const mentionReportContextValue = {currentReportID: reportID, exactlyMatch: true};
     const attachmentContextValue = isOnSearch ? {type: CONST.ATTACHMENT_TYPE.SEARCH} : {reportID, type: CONST.ATTACHMENT_TYPE.REPORT};
 
-    const {hasBeenFlagged} = getModerationFlagState(action);
+    const [isRevealed, setIsRevealed] = useState(false);
+    const isHidden = hasBeenFlagged && !isRevealed;
+    const {updateHiddenAttachments} = useContext(AttachmentModalContext);
+
+    const toggleMessageVisibility = () => {
+        setIsRevealed(isHidden);
+        const message = Array.isArray(action.message) ? action.message?.at(-1) : action.message;
+        const isAttachment = (message?.html ?? '').search(CONST.REGEX.ATTACHMENT.ATTACHMENT_REGEX) !== -1 || isReportMessageAttachment(message);
+        if (isAttachment) {
+            updateHiddenAttachments(action.reportActionID, !isHidden);
+        }
+    };
 
     const [hasPendingFollowupListSkeleton = false] = useOnyx(`${ONYXKEYS.COLLECTION.CONCIERGE_PENDING_FOLLOWUP_LIST}${reportID}`, {
         selector: hasPendingFollowupListSkeletonSelector(action.reportActionID),
@@ -106,7 +110,7 @@ function ChatMessageContent({
                                 style={[styles.mt2, styles.alignSelfStart]}
                                 // Restores the 12px horizontal padding from the legacy implementation.
                                 innerStyles={styles.ph3}
-                                onPress={() => updateHiddenState(!isHidden)}
+                                onPress={toggleMessageVisibility}
                                 sentryLabel={CONST.SENTRY_LABEL.REPORT.MODERATION_BUTTON}
                             >
                                 <Text

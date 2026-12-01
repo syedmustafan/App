@@ -147,8 +147,8 @@ describe('ReportActionItem', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report) {
-        return render(
+    function getItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report) {
+        return (
             <ComposeProviders
                 components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
             >
@@ -168,8 +168,12 @@ describe('ReportActionItem', () => {
                         />
                     </PortalProvider>
                 </ScreenWrapper>
-            </ComposeProviders>,
+            </ComposeProviders>
         );
+    }
+
+    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report) {
+        return render(getItemWithAction(action, isLatestConciergeFeedbackAction, report));
     }
 
     describe('Bill Pay creation and submission history', () => {
@@ -4292,6 +4296,55 @@ describe('ReportActionItem', () => {
     });
 
     describe('ChatMessageContent moderation and actionable buttons', () => {
+        const attachmentName = 'flagged.csv';
+        function createFlaggedAttachment(reportActionID: string, decision: DecisionName = CONST.MODERATION.MODERATOR_DECISION_PENDING_HIDE) {
+            const attachmentURL = `https://www.expensify.com/chat-attachments/${reportActionID}/${attachmentName}`;
+            const moderationDecision = {decision, timestamp: '2025-07-12 09:04:00.000'};
+            return createMock<ReportAction>({
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {}),
+                reportActionID,
+                message: [{type: 'COMMENT', html: `<a href="${attachmentURL}" data-attachment-id="1">${attachmentName}</a>`, text: '[Attachment]', moderationDecision}],
+            });
+        }
+
+        it('keeps the attachment revealed when the report action is refreshed without a new moderation decision', async () => {
+            // Given a flagged attachment that the recipient has revealed
+            const action = createFlaggedAttachment('12345');
+            const {rerender} = renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+            expect(screen.getByText(attachmentName)).toBeOnTheScreen();
+
+            // When the reaction response refreshes the report action with the same moderation decision
+            rerender(getItemWithAction(createFlaggedAttachment(action.reportActionID)));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the attachment remains visible until the recipient hides it again
+            expect(screen.getByText(attachmentName)).toBeOnTheScreen();
+            fireEvent.press(screen.getByText('Hide message'));
+            expect(screen.queryByText(attachmentName)).not.toBeOnTheScreen();
+        });
+
+        it('starts hidden on a different action or a new moderation decision', async () => {
+            // Given a revealed attachment in a mounted report row
+            const firstAction = createFlaggedAttachment('12345');
+            const nextAction = createFlaggedAttachment('12346');
+            const {rerender} = renderItemWithAction(firstAction);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Reveal message'));
+
+            // When a different flagged attachment with the same decision replaces the action in that row
+            rerender(getItemWithAction(nextAction));
+
+            // Then it starts hidden and a new decision also resets a reveal of that attachment
+            expect(screen.queryByText(attachmentName)).not.toBeOnTheScreen();
+            fireEvent.press(screen.getByText('Reveal message'));
+            rerender(getItemWithAction(createFlaggedAttachment(nextAction.reportActionID, CONST.MODERATION.MODERATOR_DECISION_HIDDEN)));
+            expect(screen.queryByText(attachmentName)).not.toBeOnTheScreen();
+            rerender(getItemWithAction(nextAction));
+            expect(screen.queryByText(attachmentName)).not.toBeOnTheScreen();
+        });
+
         it('flagged message shows "Reveal message" button when moderation decision is hidden', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {});
             action.message = [{type: 'COMMENT', html: 'bad message', text: 'bad message', moderationDecision: {decision: CONST.MODERATION.MODERATOR_DECISION_HIDDEN}}];

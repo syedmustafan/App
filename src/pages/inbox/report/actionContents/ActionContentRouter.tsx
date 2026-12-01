@@ -29,10 +29,12 @@ import {
     getDelegateSubmitMessage,
     getForwardedReportActionMessage,
     getIOUReportIDFromReportActionPreview,
+    getModerationFlagState,
     getOriginalMessage,
     getPlaidBalanceFailureMessage,
     getRenamedAction,
     getReportActionHtml,
+    getReportActionMessage,
     getSettlementAccountLockedMessage,
     getTravelNudgeMessage,
     getTravelUpdateMessage,
@@ -127,12 +129,6 @@ type ActionContentRouterProps = {
     /** Whether the report action is hovered (or context menu / emoji picker active) */
     hovered: boolean;
 
-    /** Whether the message is moderation-hidden */
-    isHidden: boolean;
-
-    /** Toggle the hidden state of the message */
-    updateHiddenState: (isHiddenValue: boolean) => void;
-
     isClosedExpenseReportWithNoExpenses?: boolean;
 
     /** Whether the report action is the "Created" action of a harvest-created expense report */
@@ -166,8 +162,6 @@ function ActionContentRouter({
     draftMessage,
     isWhisper,
     hovered,
-    isHidden,
-    updateHiddenState,
     isClosedExpenseReportWithNoExpenses,
     isHarvestCreatedExpenseReport,
     shouldShowBorder,
@@ -632,16 +626,21 @@ function ActionContentRouter({
         return <AutoPayFeeDisclosureContent action={action} />;
     }
 
+    const {hasBeenFlagged, latestDecision} = getModerationFlagState(action);
+    const decisionTimestamp = hasBeenFlagged ? getReportActionMessage(action)?.moderationDecision?.timestamp : undefined;
+    // Reactions can refresh the action without changing moderation. Reset the reveal only for a different message or decision.
+    const moderationKey = hasBeenFlagged ? `${action.reportActionID}:${latestDecision ?? ''}:${decisionTimestamp ?? ''}` : undefined;
+
     return (
         <ChatMessageContent
+            key={moderationKey}
             action={action}
             policyID={policyID}
             reportID={reportID}
             originalReportID={originalReportID}
             displayAsGroup={displayAsGroup}
             draftMessage={draftMessage}
-            isHidden={isHidden}
-            updateHiddenState={updateHiddenState}
+            hasBeenFlagged={hasBeenFlagged}
             isOnSearch={isOnSearch}
             isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
         />
