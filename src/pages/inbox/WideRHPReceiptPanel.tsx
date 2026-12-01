@@ -25,6 +25,8 @@ import React from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
+import {useLinkedExpenseCommentOwner} from './LinkedExpenseCommentContext';
+
 /**
  * Conditionally renders the receipt view in wide RHP layout.
  * Outer guard short-circuits on non-SEARCH_REPORT routes and on small screens so the heavy
@@ -47,12 +49,13 @@ function WideRHPReceiptPanelGate() {
     const routeParams = route.params as {reportID?: string; reportActionID?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
     const {isOffline} = useNetwork();
+    const linkedExpenseCommentOwner = useLinkedExpenseCommentOwner();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`);
     const parentReportAction = useParentReportAction(report);
 
-    const {reportActions: unfilteredReportActions} = usePaginatedReportActions(report?.reportID, routeParams?.reportActionID);
+    const {reportActions: unfilteredReportActions} = usePaginatedReportActions(report?.reportID, linkedExpenseCommentOwner ? undefined : routeParams?.reportActionID);
     const reportActions = getFilteredReportActionsForReportView(unfilteredReportActions);
 
     const allReportTransactions = useReportTransactionsCollection(reportIDFromRoute);

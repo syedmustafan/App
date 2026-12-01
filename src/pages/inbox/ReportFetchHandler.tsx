@@ -68,6 +68,8 @@ import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {deepEqual} from 'fast-equals';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
+import {useLinkedExpenseCommentOwner} from './LinkedExpenseCommentContext';
+
 type ReportScreenRoute =
     | PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>
     | PlatformStackRouteProp<RightModalNavigatorParamList, typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT>;
@@ -95,7 +97,8 @@ const defaultReportLoadingState = {
 function ReportFetchHandler() {
     const route = useRoute<ReportScreenRoute>();
     const reportIDFromRoute = getNonEmptyStringOnyxID(route.params?.reportID);
-    const reportActionIDFromRoute = route?.params?.reportActionID;
+    const linkedExpenseCommentOwner = useLinkedExpenseCommentOwner();
+    const parentReportActionID = linkedExpenseCommentOwner ? undefined : route.params?.reportActionID;
 
     // Only the main report route carries a Submit-via-PDF secure access key.
     const secureKeyFromRoute = route.name === SCREENS.REPORT ? route.params?.secureKey : undefined;
@@ -150,7 +153,7 @@ function ReportFetchHandler() {
     const reportID = reportOnyx?.reportID;
     const report = reportOnyx;
 
-    const {reportActions: unfilteredReportActions, linkedAction} = usePaginatedReportActions(reportID, reportActionIDFromRoute);
+    const {reportActions: unfilteredReportActions, linkedAction} = usePaginatedReportActions(reportID, parentReportActionID);
     const reportActions = getFilteredReportActionsForReportView(unfilteredReportActions);
     const prevReportActions = usePrevious(reportActions);
 
@@ -171,7 +174,7 @@ function ReportFetchHandler() {
     // Track whether the current route is an own workspace chat. See issue #84248.
     const isCurrentRouteOwnWorkspaceChatRef = useIsOwnWorkspaceChatRef(report, reportIDFromRoute);
 
-    const indexOfLinkedMessage = reportActionIDFromRoute ? reportActions.findIndex((obj) => String(obj.reportActionID) === String(reportActionIDFromRoute)) : -1;
+    const indexOfLinkedMessage = parentReportActionID ? reportActions.findIndex((obj) => String(obj.reportActionID) === String(parentReportActionID)) : -1;
     const doesCreatedActionExists = !!reportActions?.findLast((action) => isCreatedAction(action));
     const isLinkedMessageAvailable = indexOfLinkedMessage > -1;
     const isLinkedMessagePageReady = isLinkedMessageAvailable && (reportActions.length - indexOfLinkedMessage >= CONST.REPORT.MIN_INITIAL_REPORT_ACTION_COUNT || doesCreatedActionExists);
@@ -251,7 +254,7 @@ function ReportFetchHandler() {
             reportID: reportIDFromRoute,
             introSelected,
             conciergeChat,
-            reportActionID: reportActionIDFromRoute,
+            reportActionID: parentReportActionID,
             participants: dmParticipants,
             personalDetails,
             hasReportActions,
@@ -599,7 +602,7 @@ function ReportFetchHandler() {
             return;
         }
         fetchReport();
-    }, [route, isLinkedMessagePageReady, reportActionIDFromRoute, shouldDeferGuidedSetupOpenReport, onboardingSignal, isInPreloadedTab]);
+    }, [route, isLinkedMessagePageReady, parentReportActionID, shouldDeferGuidedSetupOpenReport, onboardingSignal, isInPreloadedTab]);
 
     useEffect(() => {
         // This function is only triggered when a user is invited to a room after opening the link.

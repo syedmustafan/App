@@ -4,6 +4,7 @@ import {canUserPerformWriteAction, isReportTransactionThread as isReportTransact
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
 import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
+import {useLinkedExpenseCommentOwner} from '@pages/inbox/LinkedExpenseCommentContext';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
@@ -33,6 +34,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const {isOffline} = useNetworkWithOfflineStatus();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const reportActionIDFromRoute = route?.params?.reportActionID;
+    const linkedExpenseCommentOwner = useLinkedExpenseCommentOwner();
 
     const [report, reportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
@@ -51,7 +53,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         treatAsNoPaginationAnchor,
         setTreatAsNoPaginationAnchor,
         reportPreviewAction,
-    } = useReportActionsPagination(reportID, reportActionIDFromRoute);
+    } = useReportActionsPagination(reportID, linkedExpenseCommentOwner ? undefined : reportActionIDFromRoute);
 
     const parentReportAction = useParentReportAction(report);
 

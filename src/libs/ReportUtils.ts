@@ -203,6 +203,7 @@ import {
     getLastVisibleAction as getLastVisibleActionReportActionsUtils,
     getLastVisibleMessage as getLastVisibleMessageActionUtils,
     getLastVisibleMessage as getLastVisibleMessageReportActionsUtils,
+    getLinkedTransactionID,
     getMessageOfOldDotReportAction,
     getMostRecentActiveDEWApproveFailedAction,
     getMostRecentActiveDEWSubmitFailedAction,
@@ -12566,9 +12567,20 @@ function navigateToLinkedReportAction(
         const rhpState = topmostRHP?.state;
         const rhpIndex = rhpState?.index ?? (rhpState?.routes.length ? rhpState.routes.length - 1 : -1);
         const routeBelow = rhpIndex > 0 ? rhpState?.routes.at(rhpIndex - 1) : undefined;
-        const routeBelowParams = routeBelow?.params as {reportID?: string} | undefined;
+        const routeBelowParams = routeBelow?.params as {reportID?: string; anchorTransactionID?: string} | undefined;
+        const routeBelowReportID = routeBelowParams?.reportID;
 
-        if (routeBelow?.key && routeBelowParams?.reportID === ancestor.report.reportID) {
+        // Spend can display the transaction thread inside the expense report already under this reply.
+        const isMatchingExpenseRoute =
+            routeBelow?.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT &&
+            !!routeBelowReportID &&
+            routeBelowReportID !== ancestor.report.reportID &&
+            !!routeBelowParams?.anchorTransactionID &&
+            isOneTransactionReport(getReport(routeBelowReportID, deprecatedAllReports)) &&
+            routeBelowReportID === getDisplayedReportID(ancestor.report.reportID, isOffline) &&
+            getLinkedTransactionID(getReportAction(routeBelowReportID, ancestor.report.parentReportActionID)) === routeBelowParams.anchorTransactionID;
+
+        if (routeBelow?.key && (routeBelowReportID === ancestor.report.reportID || isMatchingExpenseRoute)) {
             Navigation.setParams({reportActionID: ancestor.reportAction.reportActionID}, routeBelow.key, rhpState?.key);
             Navigation.goBack();
             return;

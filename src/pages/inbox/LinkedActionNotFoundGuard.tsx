@@ -20,6 +20,7 @@ import React, {useEffect, useState} from 'react';
 
 import cleanStaleReportActionBackToParam from './cleanStaleReportActionBackToParam';
 import useAutoNavigateForDeletedLinkedAction from './hooks/useAutoNavigateForDeletedLinkedAction';
+import {useLinkedExpenseCommentOwner} from './LinkedExpenseCommentContext';
 
 type LinkedActionNotFoundGuardProps = {
     children: ReactNode;
@@ -55,22 +56,23 @@ function LinkedActionNotFoundGate({reportActionIDFromRoute}: LinkedActionNotFoun
     const navigatorKey = navigation.getState()?.key;
     const routeParams = route.params as {reportID?: string; reportActionID?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
+    const linkedActionOwnerID = useLinkedExpenseCommentOwner() ?? reportIDFromRoute;
 
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
-    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
-    const [isLoadingInitialReportActions = true] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportIDFromRoute}`, {
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${linkedActionOwnerID}`);
+    const [isLoadingInitialReportActions = true] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${linkedActionOwnerID}`, {
         selector: isLoadingInitialReportActionsSelector,
     });
-    const [linkedAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDFromRoute}`, {
+    const [linkedAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${linkedActionOwnerID}`, {
         selector: (actions: OnyxEntry<ReportActions>) => getReportActionByIDSelector(actions, reportActionIDFromRoute),
     });
     const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
 
-    const isReportArchived = useReportIsArchived(reportIDFromRoute);
+    const isReportArchived = useReportIsArchived(linkedActionOwnerID);
 
     // --- Linked action status ---
-    const actionReportID = linkedAction?.reportID ?? reportIDFromRoute;
+    const actionReportID = linkedAction?.reportID ?? linkedActionOwnerID;
     const hasNoActionReportID = !!linkedAction && !actionReportID;
     const isActionHidden =
         !!linkedAction && !!actionReportID && !isReportActionVisible(linkedAction, actionReportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData);
