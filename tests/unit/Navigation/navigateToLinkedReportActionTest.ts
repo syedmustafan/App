@@ -21,13 +21,18 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 jest.mock('@expensify/react-native-hybrid-app', () => ({isHybridApp: () => false}));
 
+const expenseReportID = '101';
+const threadReportID = '102';
+const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}` as const;
+const threadReportKey = `${ONYXKEYS.COLLECTION.REPORT}${threadReportID}` as const;
+const expenseActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReportID}` as const;
 const expenseReport = createMock<Report>({
-    reportID: '101',
+    reportID: expenseReportID,
     type: CONST.REPORT.TYPE.EXPENSE,
     transactionCount: 1,
 });
 const thread = createMock<Report>({
-    reportID: '102',
+    reportID: threadReportID,
     parentReportID: expenseReport.reportID,
     parentReportActionID: '301',
 });
@@ -36,6 +41,7 @@ const comment = createMock<ReportAction>({
     actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
     childReportID: '103',
 });
+const ancestor = {report: thread, reportAction: comment, shouldDisplayNewMarker: false};
 const transactionID = '401';
 const expenseMessage = {
     type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
@@ -119,9 +125,9 @@ describe('navigateToLinkedReportAction from Spend', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         await Onyx.multiSet({
-            [`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`]: expenseReport,
-            [`${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`]: thread,
-            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`]: {
+            [expenseReportKey]: expenseReport,
+            [threadReportKey]: thread,
+            [expenseActionsKey]: {
                 [expenseAction.reportActionID]: expenseAction,
             },
         });
@@ -130,7 +136,7 @@ describe('navigateToLinkedReportAction from Spend', () => {
 
     afterEach(async () => {
         navigationRef.current = null;
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, null);
+        await Onyx.set(expenseActionsKey, null);
         await waitForBatchedUpdates();
     });
 
@@ -139,7 +145,7 @@ describe('navigateToLinkedReportAction from Spend', () => {
         const panels = openReplyFrom(expenseRoute);
 
         // When the parent comment is selected and the header performs its one-level Back action.
-        navigateToLinkedReportAction({report: thread, reportAction: comment}, true, true, false);
+        navigateToLinkedReportAction(ancestor, true, true, false);
         const panelBeforeBack = panels.at(-1);
         Navigation.goBack();
 
@@ -164,12 +170,12 @@ describe('navigateToLinkedReportAction from Spend', () => {
             childReportID: '104',
             message: {...expenseMessage, type: CONST.IOU.REPORT_ACTION_TYPE.APPROVE},
         };
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`, {[approvalAction.reportActionID]: approvalAction});
+        await Onyx.merge(expenseActionsKey, {[approvalAction.reportActionID]: approvalAction});
         await waitForBatchedUpdates();
         const panels = openReplyFrom(expenseRoute);
 
         // When the parent comment belongs to the thread of the expense-creation action.
-        navigateToLinkedReportAction({report: thread, reportAction: comment}, true, true, false);
+        navigateToLinkedReportAction(ancestor, true, true, false);
 
         // Then the expense screen is the matching destination, regardless of the earlier reference.
         expect(panels.map((panel) => panel.params.reportID)).toEqual([expenseReport.reportID]);
@@ -184,7 +190,7 @@ describe('navigateToLinkedReportAction from Spend', () => {
         });
 
         // When the parent comment belongs to the route directly below.
-        navigateToLinkedReportAction({report: thread, reportAction: comment}, true, true, false);
+        navigateToLinkedReportAction(ancestor, true, true, false);
 
         // Then the existing exact-report match returns to the transaction thread with the comment selected.
         expect(panels.map((panel) => panel.params.reportID)).toEqual([thread.reportID]);
@@ -196,7 +202,7 @@ describe('navigateToLinkedReportAction from Spend', () => {
         const panels = openReplyFrom({...expenseRoute, name});
 
         // When the child thread links to a comment owned by the transaction thread.
-        navigateToLinkedReportAction({report: thread, reportAction: comment}, true, true, false);
+        navigateToLinkedReportAction(ancestor, true, true, false);
 
         // Then linked navigation leaves the report page and its parameters intact.
         expect(panels[0]).toEqual({...expenseRoute, name});
@@ -212,14 +218,14 @@ describe('navigateToLinkedReportAction from Spend', () => {
 
     it('does not reuse a multi-expense report with only one cached expense', async () => {
         // Given the report has multiple expenses but only one cached expense action so far.
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+        await Onyx.merge(expenseReportKey, {
             transactionCount: 2,
         });
         await waitForBatchedUpdates();
         openReplyFrom(expenseRoute);
 
         // When opening the parent comment.
-        navigateToLinkedReportAction({report: thread, reportAction: comment}, true, true, false);
+        navigateToLinkedReportAction(ancestor, true, true, false);
 
         // Then incomplete cache data cannot trigger expense-route reuse.
         expect(Navigation.setParams).not.toHaveBeenCalled();
@@ -234,7 +240,7 @@ describe('navigateToLinkedReportAction from Spend', () => {
         });
 
         // When opening the parent comment.
-        navigateToLinkedReportAction({report: thread, reportAction: comment}, true, true, false);
+        navigateToLinkedReportAction(ancestor, true, true, false);
 
         // Then the route keeps its own expense context and linked navigation follows the normal path.
         expect(Navigation.setParams).not.toHaveBeenCalled();
